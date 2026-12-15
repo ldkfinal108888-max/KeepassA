@@ -146,6 +146,10 @@ dependencies = dependencies.replace("maven { url 'https://jitpack.io' }",
     "maven { url 'https://jitpack.io'; content { includeGroup 'com.github.jadepeakpoet.ARouter' } }")
 dependencies = dependencies.replace("Duo-SDK-Feed/maven/v1'",
     "Duo-SDK-Feed/maven/v1'\n      content { includeGroup 'com.microsoft.device.display' }")
-settings.write_text(plugins + "dependencyResolutionManagement {" + dependencies)
+# Shared runners occasionally receive HTTP 429 from Maven Central.
+# Prefer Google's Central mirror and retain Central for artifacts missing there.
+repositories = plugins + "dependencyResolutionManagement {" + dependencies
+settings.write_text(repositories.replace("    mavenCentral()",
+    "    maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n    mavenCentral()"))
 catalog = Path("libs.versions.toml")
 catalog.write_text(catalog.read_text().replace('microsoft-msal = "2.+"', 'microsoft-msal = "2.2.3"'))
