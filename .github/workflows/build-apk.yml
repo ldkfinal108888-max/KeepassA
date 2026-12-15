@@ -18,13 +18,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: apk-${{ github.ref }}
+  group: fork-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -45,8 +45,17 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MSAL_CLIENT_ID: ${{ vars.MSAL_CLIENT_ID }}
         run: python3 ci/prepare.py
+      - name: Check Gradle and Android configuration
+        timeout-minutes: 8
+        run: |
+          echo 'org.gradle.workers.max=4' >> gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' >> gradle.properties
+          bash gradlew --console=plain --info :app:help
+      - name: Compile and run OneDrive unit tests
+        timeout-minutes: 15
+        run: bash gradlew --console=plain :app:testDevReleaseUnitTest --tests com.lyy.keepassa.util.cloud.OneDriveUtilTest
       - name: Assemble ARM64 APK
-        run: bash gradlew --no-daemon --max-workers=3 -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" :app:assembleDevRelease
+        run: bash gradlew --console=plain :app:assembleDevRelease
       - name: Verify APK signature and calculate SHA-256
         run: |
           mkdir dist

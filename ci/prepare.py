@@ -111,3 +111,41 @@ import android.util.AttributeSet
 class RoundProgressBarWidthNumber(context: Context, attrs: AttributeSet?) :
     com.lyy.keepassa.widget.ProgressBar.RoundProgressBarWidthNumber(context, attrs)
 """)
+
+# Resolve plugins directly. Avoid trying every third-party repository for metadata.
+root = Path("build.gradle")
+source = root.read_text().replace("classpath libs.google.firebase.gradle", "")
+source = source.replace("id 'com.google.gms.google-services' version '4.4.3' apply false", "")
+root.write_text(source)
+settings = Path("settings.gradle")
+source = settings.read_text()
+plugins, dependencies = source.split("dependencyResolutionManagement {", 1)
+plugins = """pluginManagement {
+  repositories {
+    google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx[.].*'; includeGroup 'com.google.testing.platform' } }
+    mavenCentral()
+    gradlePluginPortal()
+  }
+}
+
+"""
+dependencies = dependencies.replace("mavenLocal()", "")
+dependencies = dependencies.replace("maven { url 'https://maven.aliyun.com/nexus/content/groups/public/' }",
+    """maven {
+      url 'https://maven.aliyun.com/nexus/content/groups/public/'
+      content {
+        includeGroup 'com.gyf.immersionbar'
+        includeGroup 'com.tencent.mars'
+        includeGroup 'com.ypx.yimagepicker'
+        includeGroup 'com.zzhoujay.markdown'
+        includeGroup 'com.zzhoujay.richtext'
+        includeGroup 'me.jessyan'
+      }
+    }""")
+dependencies = dependencies.replace("maven { url 'https://jitpack.io' }",
+    "maven { url 'https://jitpack.io'; content { includeGroup 'com.github.jadepeakpoet.ARouter' } }")
+dependencies = dependencies.replace("Duo-SDK-Feed/maven/v1'",
+    "Duo-SDK-Feed/maven/v1'\n      content { includeGroup 'com.microsoft.device.display' }")
+settings.write_text(plugins + "dependencyResolutionManagement {" + dependencies)
+catalog = Path("libs.versions.toml")
+catalog.write_text(catalog.read_text().replace('microsoft-msal = "2.+"', 'microsoft-msal = "2.2.3"'))
