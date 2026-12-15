@@ -27,7 +27,7 @@ android {
   }
 
   defaultConfig {
-    applicationId "com.lyy.keepassa"
+    applicationId "io.github.ldkfinal108888max.kpa"
     minSdkVersion libs.versions.minSdk.get().toInteger()
     targetSdkVersion libs.versions.targetsdk.get().toInteger()
     versionCode 100011
@@ -159,7 +159,7 @@ android.applicationVariants.all { variant ->
 
       // 替换one drive 配置
       def updatedContent = file(manifestPath).getText('UTF-8')
-          .replaceAll("msal_package_name", "com.lyy.keepassa") // 包名
+          .replace("msal_package_name", variant.applicationId) // 包名
           .replaceAll("msal_signature_hash", keyHash)
       // 当前签名hash
       file(manifestPath).write(updatedContent, 'UTF-8')

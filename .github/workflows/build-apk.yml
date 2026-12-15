@@ -39,10 +39,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-35' 'build-tools;34.0.0' 'ndk;21.4.7075529' \
             'cmake;3.10.2.4988404' 'cmake;3.22.1'
-      - name: Configure isolated fork build and signing
+      - name: Configure OneDrive and fork package
         env:
-          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MSAL_SIGNATURE_HASH: ${{ vars.MSAL_SIGNATURE_HASH }}
           MSAL_CLIENT_ID: ${{ vars.MSAL_CLIENT_ID }}
         run: python3 ci/prepare.py
       - name: Check Gradle and Android configuration
@@ -56,19 +55,15 @@ jobs:
         run: bash gradlew --console=plain :app:testDevReleaseUnitTest --tests com.lyy.keepassa.util.cloud.OneDriveUtilTest
       - name: Assemble ARM64 APK
         run: bash gradlew --console=plain :app:assembleDevRelease
-      - name: Verify APK signature and calculate SHA-256
-        run: |
-          mkdir dist
-          cp app/build/outputs/apk/dev/release/*.apk dist/KeepassA-fork-arm64.apk
-          cd dist
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs KeepassA-fork-arm64.apk
-          sha256sum KeepassA-fork-arm64.apk | tee SHA256SUMS
+      - name: Verify callback and sign the APK
+        id: package
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: python3 ci/package_apk.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: KeepassA-arm64-${{ github.run_number }}
+          name: KeepassA-arm64-${{ steps.package.outputs.kind }}-${{ github.run_number }}
           path: dist/
           if-no-files-found: error
           retention-days: 14
-      - name: Remove signing material
-        if: always()
-        run: rm -f "$RUNNER_TEMP/keepassa-ci.p12" local.properties

@@ -1,27 +1,38 @@
-# KeepassA Fork 测试包
+# KeepassA Fork 的 OneDrive 配置和 APK 构建
 
-进入 [Build KeepassA APK](https://github.com/ldkfinal108888-max/KeepassA/actions/workflows/build-apk.yml)，选择 Run workflow，在 master 上启动。构建成功后，在该次运行页面底部的 Artifacts 下载 KeepassA-arm64 压缩包，解压后得到 APK 和 SHA256SUMS。请先用没有真实密码的测试库验证读写。
+## Microsoft Entra
 
-- 测试版包名为 `com.lyy.keepassa.fork`，可与原版并存。产物面向 ARM64，保留 14 天。
-- 每次未配置签名的构建都会生成新的临时密钥。新包无法直接覆盖使用其他密钥签名的旧包。卸载前请先把数据库及所需密钥文件备份到应用目录外，并核实备份可打开。
-- 构建只在临时工作区中调整包名、签名和依赖，关闭 Firebase 上报、混淆及资源压缩。四个 `me.laoyuyu.keepassa` 组件使用 Maven Central 公开的 0.4.0 版，原项目指定 0.4.3。请勿将测试包当作生产密码库的唯一副本。
+在应用注册中打开对应的应用。此 fork 使用个人 Microsoft 账户。客户端 ID 是公开标识符，无需创建客户端密码。
 
-## 为后续版本保留同一签名
+| 项目 | 这份 fork 的默认值 |
+| --- | --- |
+| 应用程序（客户端）ID | `13678a9d-36dc-4b31-89a0-929f0db00fe1` |
+| Android 包名 | `io.github.ldkfinal108888max.kpa` |
+| Android 签名哈希（Base64） | `BUlau5o+JZwSYlofUA7BSV2gf/E=` |
+| 应用内的回调 URI | `msauth://io.github.ldkfinal108888max.kpa/BUlau5o%2BJZwSYlofUA7BSV2gf%2FE%3D` |
+| Microsoft Graph 委托权限 | `User.Read` 和 `Files.ReadWrite.AppFolder` |
 
-在自己的电脑上创建专用 PKCS12 密钥库并离线备份。使用别名 `keepassa`，私钥密码与密钥库密码相同。不要使用上游、其他应用的签名密钥或数据库主密码。
+1. 在 [Microsoft Entra](https://entra.microsoft.com/) 的「应用注册」中选择应用，进入「身份验证」，添加 Android 平台。填写包名和原始签名哈希，包括末尾的等号，保存配置。表中 URI 是编码后的应用配置，不能填入签名哈希栏。
+2. 在「API 权限」中添加上表的两个 Microsoft Graph 委托权限。个人账号在首次登录时按页面提示授权。
+3. 登录后在新应用的 OneDrive 专用目录用测试库验证新建、刷新、修改、重新下载和解锁。旧应用的专用文件夹与新注册的应用彼此独立。不要公开上传原始调试日志。
 
-```powershell
-keytool -genkeypair -storetype PKCS12 -keystore keepassa-fork.p12 -alias keepassa -keyalg RSA -keysize 3072 -validity 10000
-[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\keepassa-fork.p12).Path)) | Set-Clipboard
-```
+## 自动签名
 
-在 GitHub 仓库 Settings → Secrets and variables → Actions → Secrets 中添加两个 repository secrets。将剪贴板中的内容保存为 `ANDROID_KEYSTORE_B64`，将密钥库密码保存为 `ANDROID_KEYSTORE_PASSWORD`，然后清空剪贴板。不要将密钥库、Base64 文本、密码或 local.properties 提交到仓库。只有在信任仓库的代码、维护者和工作流时才配置签名。
+在[仓库的 Actions Secrets](https://github.com/ldkfinal108888-max/KeepassA/settings/secrets/actions) 添加下列两个 repository secrets。仅在信任工作流和仓库写入者的情况下配置。不要把值写到文件区、Issue、普通 Variables 或聊天消息中。
 
-## 配置 OneDrive 登录
+- `ANDROID_KEYSTORE_B64` 为与上方证书匹配的 PKCS12 文件的 Base64 内容。密钥别名为 `keepassa`。
+- `ANDROID_KEYSTORE_PASSWORD` 为该专用密钥库的密码，私钥密码与之相同。请分开保管密钥库和密码。
 
-1. 配好固定签名后运行一次工作流。在 Configure isolated fork build and signing 步骤查看 Android package 和 MSAL signature hash。两者均为公开信息，签名哈希与私钥不同。
-2. 在 Microsoft Entra 注册支持个人 Microsoft 账户的应用。在身份验证平台添加 Android，填写上述包名和签名哈希。核对生成的重定向 URI 与构建日志一致。
-3. 添加 Microsoft Graph 委托权限 `User.Read` 和 `Files.ReadWrite.AppFolder`。在 GitHub 仓库 Settings → Secrets and variables → Actions → Variables 添加 `MSAL_CLIENT_ID`，填应用程序（客户端）ID。不要创建或提交客户端密码。
-4. 重新运行工作流。新注册的应用有自己的 OneDrive 应用文件夹。用测试库检查新建、刷新列表、修改、重新下载和解锁，确认无误后再决定是否复制正式库。不要公开上传原始日志，其中可能包含临时下载链接。
+本仓库默认使用上方客户端 ID 和签名。其他维护者可以在自己的 fork 中设置 Actions Variables `MSAL_CLIENT_ID` 和 `MSAL_SIGNATURE_HASH`，并在自己的 Entra 应用中注册对应的回调。设置 Variables 会覆盖默认值。
+
+## 构建和安装
+
+进入 [Build KeepassA APK](https://github.com/ldkfinal108888-max/KeepassA/actions/workflows/build-apk.yml)，选择 Run workflow，在 master 上启动。仅修改 Secrets 时需要手动触发。下载该次运行的 Artifacts，解压后检查 SHA256SUMS。产物保留 14 天。
+
+- `signed` 包含已验证签名、可安装的 ARM64 APK。
+- `unsigned` 表示未配置签名，须用同一把匹配的私钥离线签名。只设置一个密钥或证书不匹配时工作流会失败，不会自动换成临时签名。
+- 旧版测试包可能使用不同证书。若无法覆盖安装，先将数据库及密钥文件备份到应用目录外并验证可打开，再卸载旧的 KeepassA Fork。Google Play 官方版可保留。
+
+构建使用 JDK 17、Android SDK 35 和 ARM64。CI 工作目录会禁用 Firebase 上报、混淆及资源压缩。上游指定的四个内部组件 0.4.3 版未在 Maven Central 提供，CI 采用公开的 0.4.0 版并适配接口。请先用无真实凭据的测试库验证。
 
 参考 [MSAL Android 配置](https://learn.microsoft.com/en-us/entra/msal/android/msal-configuration) 和 [OneDrive 应用文件夹](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder)。
