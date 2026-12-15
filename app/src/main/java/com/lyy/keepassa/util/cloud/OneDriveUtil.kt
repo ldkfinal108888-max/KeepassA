@@ -22,7 +22,6 @@ import com.lyy.keepassa.entity.DbHistoryRecord
 import com.lyy.keepassa.ondrive.MsalApi
 import com.lyy.keepassa.ondrive.MsalSourceItem
 import com.lyy.keepassa.util.HitUtil
-import com.lyy.keepassa.util.KLog
 import com.lyy.keepassa.util.KeepassAUtil
 import com.lyy.keepassa.util.getBytes
 import com.microsoft.identity.client.AuthenticationCallback
@@ -35,20 +34,19 @@ import com.microsoft.identity.client.ISingleAccountPublicClientApplication.SignO
 import com.microsoft.identity.client.PublicClientApplication
 import com.microsoft.identity.client.SilentAuthenticationCallback
 import com.microsoft.identity.client.exception.MsalException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
-import org.joda.time.format.DateTimeFormat
+import org.joda.time.format.ISODateTimeFormat
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
-import java.nio.charset.Charset
 import java.util.Date
 
 /**
@@ -73,7 +71,8 @@ object OneDriveUtil : ICloudUtil {
   private val netManager by lazy {
     NetManager1().builderManager(BASE_URL, arrayListOf())
   }
-  private val dateFormat = DateTimeFormat.forPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ")
+  // Graph 的 lastModifiedDateTime 可能没有小数秒，时区也可能是数字偏移。
+  private val dateFormat = ISODateTimeFormat.dateTimeParser().withZoneUTC()
   var loginCallback: OnLoginCallback? = null
   private var getTokenFailNum = 0
   private val MAX_FAIL_NUM = 1
@@ -240,7 +239,7 @@ object OneDriveUtil : ICloudUtil {
     return arrayOf("User.Read", "Files.ReadWrite.AppFolder")
   }
 
-  private fun msalItem2CloudItem(item: MsalSourceItem): CloudFileInfo {
+  internal fun msalItem2CloudItem(item: MsalSourceItem): CloudFileInfo {
     return CloudFileInfo(
       fileKey = item.id,
       fileName = item.name,
@@ -348,70 +347,57 @@ object OneDriveUtil : ICloudUtil {
     context: Context,
     dbRecord: DbHistoryRecord
   ): Boolean {
-    val file = File(Uri.parse(dbRecord.localDbUri).path!!)
     try {
-      // 创建上传session
-      val uploadSession = netManager.request(MsalApi::class.java)
-        .createUploadSession(
-          authorization = getAuthInfo().accessToken,
-          userId = getUserId(),
-          itemPath = file.name
-        )
+      val file = File(Uri.parse(dbRecord.localDbUri).path ?: return false)
+      val itemId = uploadDatabase(file, okClient) {
+        netManager.request(MsalApi::class.java)
+          .createUploadSession(
+            authorization = getAuthInfo().accessToken,
+            userId = getUserId(),
+            itemPath = file.name
+          ).uploadUrl
+      } ?: return false
 
-      Timber.d("获取session成功，上传地址：${uploadSession.uploadUrl}")
-      // 取消上传的临时文件会话
-      cancelUploadSession(uploadSession.uploadUrl)
-
-      // 开始上传文件
-      val desc = file.asRequestBody("multipart/form-data".toMediaType())
-      val body = MultipartBody.Part.createFormData("file", file.name, desc)
-      val fileSize = file.length()
-      val request = Request.Builder()
-        .header("Content-Length", fileSize.toString())
-        .header("Content-Range", "bytes 0-${fileSize - 1}/${fileSize}")
-        .url(uploadSession.uploadUrl)
-        .put(body = body.body)
-        .build()
-      val response = okClient.newCall(request)
-        .execute()
-      if (response.code != HttpURLConnection.HTTP_OK && response.code != HttpURLConnection.HTTP_CREATED) {
-        Timber.e("上传失败，code = ${response.code}, msg = ${response.message}")
-        return false
-      }
-      val responseBytes = response.body?.bytes()
-      if (responseBytes == null) {
-        Timber.e("body为null")
-        return false
-      }
-      val responseContent = String(responseBytes, Charset.forName("UTF-8"))
-      Timber.d("上传成功，响应内容")
-      KLog.j("TAG", responseContent)
-      val obj = Gson().fromJson(responseContent, MsalSourceItem::class.java)
-      dbRecord.cloudDiskPath = obj.id
+      dbRecord.cloudDiskPath = itemId
       KeepassAUtil.instance.saveLastOpenDbHistory(dbRecord)
-
       return true
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
-      Timber.e(e)
+      // 异常详情可能包含预授权的上传地址。
+      Timber.e("OneDrive 上传失败，异常类型 = ${e.javaClass.simpleName}")
       return false
     }
   }
 
-  /**
-   * 取消上传会话
-   */
-  private fun cancelUploadSession(uploadUrl: String) {
-    try {
-      Timber.d("如果有的话，取消临时文件的上传对话")
-      val request = Request.Builder()
-        .url(uploadUrl)
-        .delete()
-        .build()
-      val response = okClient.newCall(request)
-        .execute()
-      Timber.d("code = ${response.code}, body = ${response.body?.string()}")
-    } catch (e: Exception) {
-      Timber.e(e)
+  internal suspend fun uploadDatabase(
+    file: File,
+    client: OkHttpClient,
+    createSession: suspend () -> String
+  ): String? = withContext(Dispatchers.IO) {
+    val fileSize = file.length()
+    if (!file.isFile || !file.canRead() || fileSize <= 0L) {
+      Timber.e("本地数据库为空或不可读，已停止上传")
+      return@withContext null
+    }
+
+    // 新会话应直接 PUT 原始文件。DELETE 会取消该会话。
+    val uploadUrl = createSession()
+    val request = Request.Builder()
+      .url(uploadUrl)
+      .header("Content-Range", "bytes 0-${fileSize - 1}/${fileSize}")
+      .put(file.asRequestBody("application/octet-stream".toMediaType()))
+      .build()
+
+    client.newCall(request).execute().use { response ->
+      if (response.code != HttpURLConnection.HTTP_OK &&
+        response.code != HttpURLConnection.HTTP_CREATED
+      ) {
+        Timber.e("OneDrive 上传未完成，HTTP ${response.code}")
+        return@use null
+      }
+      val json = response.body?.string() ?: return@use null
+      Gson().fromJson(json, MsalSourceItem::class.java)?.id?.takeIf { it.isNotBlank() }
     }
   }
 
