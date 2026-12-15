@@ -50,9 +50,12 @@ jobs:
           echo 'org.gradle.workers.max=4' >> gradle.properties
           echo 'org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' >> gradle.properties
           bash gradlew --console=plain --info :app:help
-      - name: Compile and run OneDrive unit tests
+      - name: Run OneDrive and Xiaomi autofill unit tests
         timeout-minutes: 15
-        run: bash gradlew --console=plain :app:testDevReleaseUnitTest --tests com.lyy.keepassa.util.cloud.OneDriveUtilTest
+        run: >-
+          bash gradlew --console=plain :app:testDevReleaseUnitTest
+          --tests com.lyy.keepassa.util.cloud.OneDriveUtilTest
+          --tests com.lyy.keepassa.util.XiaomiAutofillPolicyTest
       - name: Assemble ARM64 APK
         run: bash gradlew --console=plain :app:assembleDevRelease
       - name: Verify callback and sign the APK

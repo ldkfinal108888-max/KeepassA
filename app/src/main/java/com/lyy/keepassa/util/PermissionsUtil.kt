@@ -11,6 +11,7 @@ package com.lyy.keepassa.util;
 
 import android.app.AppOpsManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Build.VERSION_CODES
@@ -112,25 +113,30 @@ object PermissionsUtil {
     return true
   }
 
-  /**
-   * 检查miui 是否被允许后台启动
-   *
-   * @return true 允许后台启动
-   */
-  fun miuiCanBackgroundStart(): Boolean {
-    val ops = BaseApp.APP.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-    try {
-      val op = 10021
-      val method = ops.javaClass.getMethod(
-        "checkOpNoThrow",
-        Int::class.java, Int::class.java, String::class.java
-      )
-      val result = method.invoke(ops, op, Process.myUid(), BaseApp.APP.packageName) as Int
-      return result == AppOpsManager.MODE_ALLOWED
-    } catch (e: Exception) {
-      Timber.e(e, "not support")
+  // Xiaomi hardware can run stock Android. Only a system Security Center
+  // indicates the device has MIUI's additional background UI permission.
+  private fun miuiCanBackgroundStart(): Boolean {
+    val flags = try {
+      BaseApp.APP.packageManager.getApplicationInfo("com.miui.securitycenter", 0).flags
+    } catch (_: PackageManager.NameNotFoundException) {
+      null
+    } catch (_: SecurityException) {
+      null
     }
-    return false
+    return XiaomiAutofillPolicy.canRequestFill(flags) {
+      val ops = BaseApp.APP.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+        ?: return@canRequestFill null
+      try {
+        val method = ops.javaClass.getMethod(
+          "checkOpNoThrow",
+          Int::class.java, Int::class.java, String::class.java
+        )
+        method.invoke(ops, 10021, Process.myUid(), BaseApp.APP.packageName) as? Int
+      } catch (_: Exception) {
+        // Hidden or unavailable vendor API. Android still controls activity launches.
+        null
+      }
+    }
   }
 
   /**

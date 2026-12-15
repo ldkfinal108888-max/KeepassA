@@ -62,11 +62,13 @@ class AutoFillService : AutofillService() {
     val apkPackageName = structure.activityComponent.packageName
     if (apkPackageName.equals(packageName, ignoreCase = true)) {
       // 本应用内不进行填充
+      callback.onSuccess(null)
       return
     }
 
     if (!PermissionsUtil.isCanBackgroundStart()) {
       ToastUtils.showLong(R.string.hint_open_background_start)
+      callback.onSuccess(null)
       return
     }
 

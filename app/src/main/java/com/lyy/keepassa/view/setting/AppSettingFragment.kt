@@ -37,7 +37,6 @@ import com.arialyy.frame.core.AbsFrame
 import com.arialyy.frame.util.ResUtil
 import com.blankj.utilcode.util.LanguageUtils
 import com.blankj.utilcode.util.ReflectUtils
-import com.blankj.utilcode.util.RomUtils
 import com.lyy.keepassa.R
 import com.lyy.keepassa.base.BaseApp
 import com.lyy.keepassa.common.PassType
@@ -295,34 +294,14 @@ class AppSettingFragment : PreferenceFragmentCompat() {
         return
       }
 
-      // miui 检查后台弹出权限
-      if (am.isAutofillSupported
-        && RomUtils.isXiaomi()
-        && !PermissionsUtil.miuiCanBackgroundStart()
-      ) {
+      // Use the same vendor checks as the main screen and the autofill service.
+      if (!PermissionsUtil.isCanBackgroundStart()) {
         PermissionsUtil.showAutoFillMsgDialog(
           requireContext(),
           getString(R.string.hint_open_backgroun_start)
         )
       }
-
-      // vivo 检查后台弹出权限
-      if (am.isAutofillSupported
-        && RomUtils.isVivo()
-        && !PermissionsUtil.vivoBackgroundStartAllowed()
-      ) {
-        PermissionsUtil.showAutoFillMsgDialog(
-          requireContext(),
-          getString(R.string.hint_open_backgroun_start)
-        )
-      }
-
-
       autoFill.isChecked = am.hasEnabledAutofillServices()
-      if (!am.isAutofillSupported) {
-        autoFill.isVisible = false
-      }
-
       autoFill.setOnPreferenceChangeListener { _, newValue ->
         if (!(newValue as Boolean)) {
           // 如果已启用，需要包名不同才能重新打开自动填充设置

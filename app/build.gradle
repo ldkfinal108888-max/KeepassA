@@ -30,8 +30,8 @@ android {
     applicationId "io.github.ldkfinal108888max.kpa"
     minSdkVersion libs.versions.minSdk.get().toInteger()
     targetSdkVersion libs.versions.targetsdk.get().toInteger()
-    versionCode 100011
-    versionName "2.8.1"
+    versionCode 100012
+    versionName "2.8.1-autofill.1"
     multiDexEnabled true
 
     testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
