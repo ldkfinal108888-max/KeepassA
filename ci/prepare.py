@@ -29,6 +29,14 @@ for path in configs:
 Path("local.properties").write_text(f"msalKey={signature}\n")
 app = Path("app/build.gradle")
 gradle = app.read_text()
+# Build 7 shipped as 100012. Retrying the same run keeps the version code.
+if os.getenv("GITHUB_RUN_NUMBER"):
+    run = int(os.environ["GITHUB_RUN_NUMBER"])
+    if not 8 <= run <= 2100000000 - 100005:
+        raise SystemExit("Unexpected workflow run number")
+    gradle, count = re.subn(r"(?m)^    versionCode [0-9]+$", f"    versionCode {100005 + run}", gradle)
+    if count != 1:
+        raise SystemExit("Cannot locate Android versionCode")
 # Never generate a different signing key or expose signing credentials to Gradle.
 gradle = re.sub(r"(?ms)^  signingConfigs \{.*?^  \}\n", "", gradle)
 gradle = gradle.replace("signingConfig signingConfigs.release", "")

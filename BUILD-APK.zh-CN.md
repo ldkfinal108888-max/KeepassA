@@ -16,23 +16,30 @@
 2. 在「API 权限」中添加上表的两个 Microsoft Graph 委托权限。个人账号在首次登录时按页面提示授权。
 3. 登录后在新应用的 OneDrive 专用目录用测试库验证新建、刷新、修改、重新下载和解锁。旧应用的专用文件夹与新注册的应用彼此独立。不要公开上传原始调试日志。
 
-## 自动签名
+## 首次设置签名
 
-在[仓库的 Actions Secrets](https://github.com/ldkfinal108888-max/KeepassA/settings/secrets/actions) 添加下列两个 repository secrets。仅在信任工作流和仓库写入者的情况下配置。不要把值写到文件区、Issue、普通 Variables 或聊天消息中。
+本仓库使用第 6、7 版相同的 Android 签名密钥，证书 SHA-256 为 `a04270525083a9acab2dd981714f963031970f803f83ad5802734ccf9629c931`。证书和指纹可公开，私钥及密码必须保密。
 
-- `ANDROID_KEYSTORE_B64` 为与上方证书匹配的 PKCS12 文件的 Base64 内容。密钥别名为 `keepassa`。
-- `ANDROID_KEYSTORE_PASSWORD` 为该专用密钥库的密码，私钥密码与之相同。请分开保管密钥库和密码。
+1. 在 [Settings → Environments](https://github.com/ldkfinal108888-max/KeepassA/settings/environments) 创建或选择 `android-signing`。
+2. 将 Deployment branches and tags 设为 Selected branches and tags。只添加 Branch 规则 `master`。自动发布无需每次人工审批。
+3. 在该环境的 Environment secrets 中添加下表的两项。请勿放在 Variables 或提交到仓库。若已在仓库级别设置同名密钥，请先迁移并验证，再移除多余副本。
+4. 限制能够修改 master、工作流和环境设置的人员。建议为 master 启用分支保护，禁止强制推送，审查工作流变更。保留一份受保护的离线备份。
 
-本仓库默认使用上方客户端 ID 和签名。其他维护者可以在自己的 fork 中设置 Actions Variables `MSAL_CLIENT_ID` 和 `MSAL_SIGNATURE_HASH`，并在自己的 Entra 应用中注册对应的回调。设置 Variables 会覆盖默认值。
+| Secret | 内容 |
+| --- | --- |
+| `ANDROID_KEYSTORE_B64` | 原 PKCS12 密钥库的 Base64 文本，别名为 `keepassa` |
+| `ANDROID_KEYSTORE_PASSWORD` | 该密钥库的密码，私钥密码与之相同 |
 
-## 构建和安装
+Base64 是编码，不提供加密。签名任务仍需在运行时访问私钥。能修改受信任工作流的人可能读取密钥或签署恶意更新。若要求私钥在运行时也不可导出，需改用支持原密钥导入的硬件或远程签名服务。
 
-进入 [Build KeepassA APK](https://github.com/ldkfinal108888-max/KeepassA/actions/workflows/build-apk.yml)，选择 Run workflow，在 master 上启动。仅修改 Secrets 时需要手动触发。下载该次运行的 Artifacts，解压后检查 SHA256SUMS。产物保留 14 天。
+## 自动发布
 
-- `signed` 包含已验证签名、可安装的 ARM64 APK。
-- `unsigned` 表示未配置签名，须用同一把匹配的私钥离线签名。只设置一个密钥或证书不匹配时工作流会失败，不会自动换成临时签名。
-- 旧版测试包可能使用不同证书。若无法覆盖安装，先将数据库及密钥文件备份到应用目录外并验证可打开，再卸载旧的 KeepassA Fork。Google Play 官方版可保留。
+- 向 master 推送工作流所列的项目改动，或在 [Actions](https://github.com/ldkfinal108888-max/KeepassA/actions/workflows/build-apk.yml) 选择 master 并点击 Run workflow。其他分支、标签及拉取请求不会触发这套自动签名。
+- 编译任务在独立机器运行 OneDrive 和自动填充测试，生成未签名包并检查回调配置。签名任务不检出源码，仅签名步骤读取密钥。它先核对原证书指纹，在内存文件系统中临时处理密钥，完成后清理，再验签。
+- 发布任务仅接收已签名文件，核对 SHA-256 后将 `KeepassA-arm64.apk` 和 `SHA256SUMS` 发布到 [Releases](https://github.com/ldkfinal108888-max/KeepassA/releases)，再下载核对。标签格式为 `android-运行编号.尝试次数`。版本号 versionCode 为 100005 加运行编号，重试同一构建保持版本号。
+- 缺少密钥、证书不符或验签失败会阻止发布。修正配置后可对最近一次构建选择 Re-run failed jobs。如果临时产物已过期，重新运行全部任务。不要安装 unsigned-internal 临时构建产物。
+- 仅发布任务使用 GitHub 临时令牌的 contents: write 权限。无需将个人访问令牌写入 Secrets。仓库规则必须允许该令牌创建发布标签和 Release。
 
 构建使用 JDK 17、Android SDK 35 和 ARM64。CI 工作目录会禁用 Firebase 上报、混淆及资源压缩。上游指定的四个内部组件 0.4.3 版未在 Maven Central 提供，CI 采用公开的 0.4.0 版并适配接口。请先用无真实凭据的测试库验证。
 
-参考 [MSAL Android 配置](https://learn.microsoft.com/en-us/entra/msal/android/msal-configuration) 和 [OneDrive 应用文件夹](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder)。
+参考 [GitHub 部署环境](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)、[Android 应用签名](https://developer.android.com/studio/publish/app-signing) 和 [MSAL Android 配置](https://learn.microsoft.com/en-us/entra/msal/android/msal-configuration)。

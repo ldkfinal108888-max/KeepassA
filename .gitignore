@@ -22,3 +22,10 @@ cp_buglyQqUploadSymbolLib.jar
 local.properties
 /VersionManager/build/
 app/google-services.json
+
+# Keep Android signing material outside this repository.
+*.jks
+*.p12
+*.pfx
+*.keystore
+ANDROID_KEYSTORE*.txt
