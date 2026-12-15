@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Prepare a disposable CI checkout. Never commit generated signing files."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+from urllib.parse import quote
+from uuid import UUID
+
+if Path("local.properties").exists():
+    raise SystemExit("Use a clean checkout. Refusing to overwrite local.properties.")
+os.umask(0o077)
+key = Path(os.environ["RUNNER_TEMP"]) / "keepassa-ci.p12"
+data = os.getenv("ANDROID_KEYSTORE_B64")
+password = os.getenv("ANDROID_KEYSTORE_PASSWORD")
+alias = "keepassa"
+if data or password:
+    if not (data and password):
+        raise SystemExit("Set both signing secrets or neither.")
+    key.write_bytes(base64.b64decode(data))
+else:
+    print("::warning::Temporary signing key. This APK is for testing only.")
+    password = secrets.token_hex(24)
+    os.environ["ANDROID_KEYSTORE_PASSWORD"] = password
+    subprocess.run(["keytool", "-genkeypair", "-storetype", "PKCS12",
+                    "-keystore", str(key), "-storepass:env", "ANDROID_KEYSTORE_PASSWORD",
+                    "-alias", alias, "-keyalg", "RSA", "-keysize", "3072",
+                    "-validity", "3650", "-dname", "CN=KeepassA Fork Test"], check=True)
+cert = subprocess.check_output(["keytool", "-exportcert", "-keystore", str(key),
+                                "-alias", alias, "-storepass:env", "ANDROID_KEYSTORE_PASSWORD"])
+signature = base64.b64encode(hashlib.sha1(cert).digest()).decode()
+package = "com.lyy.keepassa.fork"
+redirect = f"msauth://{package}/{quote(signature, safe='')}"
+print("Android package:", package, "\nMSAL signature hash:", signature, "\nRedirect URI:", redirect)
+client_id = os.getenv("MSAL_CLIENT_ID")
+if not client_id:
+    print("::warning::Register this fork in Microsoft Entra and set MSAL_CLIENT_ID for OneDrive.")
+for path in Path("app/src/main/res/raw").glob("auth_config_single_account_*.json"):
+    config = json.loads(path.read_text())
+    if client_id:
+        config["client_id"] = str(UUID(client_id))
+    config["redirect_uri"] = redirect
+    path.write_text(json.dumps(config, indent=2) + "\n")
+
+def prop(value):
+    return value.encode("unicode_escape").decode().replace(" ", "\\ ")
+
+Path("local.properties").write_text(
+    f"storeFile={key}\nstorePassword={prop(password)}\nkeyAlias={alias}\n"
+    f"keyPassword={prop(password)}\nmsalKey={signature}\n"
+)
+
+# Only the CI copy changes. Keep upstream signing and Firebase settings for local builds.
+app = Path("app/build.gradle")
+gradle = app.read_text()
+gradle = gradle.replace('applicationId "com.lyy.keepassa"', f'applicationId "{package}"')
+gradle = gradle.replace('"msal_package_name", "com.lyy.keepassa"', f'"msal_package_name", "{package}"')
+gradle = re.sub(r"(?m)^  id 'com.google.(?:gms.google-services|firebase.crashlytics)'$", "", gradle)
+gradle = re.sub(r"    firebaseCrashlytics \{[^}]*}", "", gradle)
+gradle = re.sub(r"(?m)^  implementation .*libs.google.firebase.*$", "", gradle)
+gradle = gradle.replace("minifyEnabled true", "minifyEnabled false").replace("shrinkResources true", "shrinkResources false")
+# Maven Central's last public version of the four vendor libraries.
+gradle = gradle.replace(":0.4.3'", ":0.4.0'")
+app.write_text(gradle)
+for name in ("service/feat/XLogFeature.kt", "view/main/MainModule.kt"):
+    path = Path("app/src/main/java/com/lyy/keepassa") / name
+    source = re.sub(r"(?m)^import com\.google\.firebase\..*\n", "", path.read_text())
+    path.write_text(source.replace("Firebase.crashlytics.log(message)", ""))
+strings = Path("app/src/main/res/values/strings.xml")
+strings.write_text(strings.read_text().replace(">KeepassA</string>", ">KeepassA Fork</string>"))
+native = Path("thrid/EasyProtector/build.gradle")
+native.write_text(native.read_text().replace("android {", "android {\n    ndkVersion '21.4.7075529'", 1))

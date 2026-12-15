@@ -1,0 +1,65 @@
+name: Build KeepassA APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'app/**'
+      - 'thrid/**'
+      - 'gradle/**'
+      - '*.gradle'
+      - 'libs.versions.toml'
+      - 'gradle.properties'
+      - 'ci/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-35' 'build-tools;34.0.0' 'ndk;21.4.7075529' \
+            'cmake;3.10.2.4988404' 'cmake;3.22.1'
+      - name: Configure isolated fork build and signing
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MSAL_CLIENT_ID: ${{ vars.MSAL_CLIENT_ID }}
+        run: python3 ci/prepare.py
+      - name: Assemble ARM64 APK
+        run: bash gradlew --no-daemon --max-workers=3 -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" :app:assembleDevRelease
+      - name: Verify APK signature and calculate SHA-256
+        run: |
+          mkdir dist
+          cp app/build/outputs/apk/dev/release/*.apk dist/KeepassA-fork-arm64.apk
+          cd dist
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs KeepassA-fork-arm64.apk
+          sha256sum KeepassA-fork-arm64.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: KeepassA-arm64-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keepassa-ci.p12" local.properties
