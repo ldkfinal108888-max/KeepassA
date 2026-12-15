@@ -74,3 +74,40 @@ strings = Path("app/src/main/res/values/strings.xml")
 strings.write_text(strings.read_text().replace(">KeepassA</string>", ">KeepassA Fork</string>"))
 native = Path("thrid/EasyProtector/build.gradle")
 native.write_text(native.read_text().replace("android {", "android {\n    ndkVersion '21.4.7075529'", 1))
+
+# The public 0.4.0 AARs use legacy resource namespaces and progress widget paths.
+main = Path("app/src/main")
+for ext in ("*.kt", "*.java", "*.xml"):
+    for path in main.rglob(ext):
+        original = path.read_text()
+        source = (original.replace("com.lyy.icon.R", "com.example.keepassicon.R")
+                  .replace("com.lyy.widget.R", "com.example.uiwidget.R"))
+        if source != original:
+            path.write_text(source)
+
+# 0.4.0 exposes protected binding. Provide an internal getter on the three owners.
+view = main / "java/com/lyy/keepassa/view"
+for directory, owner, handlers in [
+    ("create/entry", "CreateEntryActivity", "*Handler.kt"),
+    ("detail", "EntryDetailActivityNew", "EntryDetailModule.kt"),
+    ("dialog/otp/modify", "ModifyOtpDialog", "*Handler.kt"),
+]:
+    path = view / directory / (owner + ".kt")
+    source = re.sub(r"(class " + owner + r" : Base(?:Activity|Dialog)<\w+>\(\) \{)",
+                    r"\1\n  internal val handlerBinding get() = binding", path.read_text())
+    path.write_text(source)
+    for handler in (view / directory).glob(handlers):
+        source = re.sub(r"\b(context|ac)\.binding\b", r"\1.handlerBinding", handler.read_text())
+        handler.write_text(source)
+
+# Data Binding treats the uppercase package ProgressBar as a class. Keep a lowercase bridge.
+bridge = main / "java/com/lyy/keepassa/widget/pb/RoundProgressBarWidthNumber.kt"
+bridge.parent.mkdir(parents=True, exist_ok=True)
+bridge.write_text("""package com.lyy.keepassa.widget.pb
+
+import android.content.Context
+import android.util.AttributeSet
+
+class RoundProgressBarWidthNumber(context: Context, attrs: AttributeSet?) :
+    com.lyy.keepassa.widget.ProgressBar.RoundProgressBarWidthNumber(context, attrs)
+""")
