@@ -36,7 +36,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            'platforms;android-35' 'build-tools;34.0.0' 'ndk;21.4.7075529' \
+            'platforms;android-35' 'build-tools;34.0.0' 'ndk;28.2.13676358' \
             'cmake;3.10.2.4988404' 'cmake;3.22.1'
       - name: Configure OneDrive and fork package
         env:
@@ -55,6 +55,7 @@ jobs:
           bash gradlew --console=plain :app:testDevReleaseUnitTest
           --tests com.lyy.keepassa.util.cloud.OneDriveUtilTest
           --tests com.lyy.keepassa.util.XiaomiAutofillPolicyTest
+          --tests com.lyy.keepassa.view.UpgradeLogTest
       - name: Assemble ARM64 APK
         run: bash gradlew --console=plain :app:assembleDevRelease
       - name: Validate OneDrive configuration and alignment
@@ -186,9 +187,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="android-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          log="$RUNNER_TEMP/version_log_zh_CN.md"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/app/src/main/assets/version_log/version_log_zh_CN.md?ref=$GITHUB_SHA" > "$log"
+          version=$(awk '/^### / {print $2; exit}' "$log")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Keeping the original signed assets."
+            exit 0
+          fi
           notes="$RUNNER_TEMP/release.md"
           {
+            awk '/^### / {if (found) exit; found=1; next} found {print}' "$log"
+            echo
             echo "ARM64 · Android versionCode $((100005 + GITHUB_RUN_NUMBER))"
             echo
             echo "Source: $GITHUB_SHA"
@@ -199,7 +211,7 @@ jobs:
           } > "$notes"
           gh release create "$tag" KeepassA-arm64.apk SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "KeepassA ARM64 · Build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --title "KeepassA $version" \
             --notes-file "$notes"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/published"
           cmp KeepassA-arm64.apk "$RUNNER_TEMP/published/KeepassA-arm64.apk"

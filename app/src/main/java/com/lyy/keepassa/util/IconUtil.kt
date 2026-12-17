@@ -34,7 +34,7 @@ import com.keepassdroid.database.PwGroup
 import com.keepassdroid.database.PwGroupV3
 import com.keepassdroid.database.PwGroupV4
 import com.keepassdroid.database.PwIconCustom
-import com.lyy.icon.R
+import com.example.keepassicon.R
 import com.lyy.keepassa.R.dimen
 import com.lyy.keepassa.widget.toPx
 import kotlinx.coroutines.Dispatchers

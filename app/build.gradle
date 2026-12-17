@@ -2,15 +2,27 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.android)
   id 'kotlin-parcelize'
-  id 'com.google.gms.google-services'
-  id 'com.google.firebase.crashlytics'
   id 'kotlin-kapt'
   id 'android.aop'
 }
 
-def properties = new Properties()
-def inputStream = project.rootProject.file('local.properties').newDataInputStream()
-properties.load(inputStream)
+def useFirebase = file('google-services.json').isFile() ||
+    !fileTree('src') { include '**/google-services.json' }.isEmpty()
+if (useFirebase) {
+  apply plugin: 'com.google.gms.google-services'
+  apply plugin: 'com.google.firebase.crashlytics'
+}
+
+def properties = rootProject.localConfig
+def latestHeading = file('src/main/assets/version_log/version_log_zh_CN.md')
+    .readLines('UTF-8').find { it.startsWith('### ') }
+def latestVersion = latestHeading?.substring(4)?.trim()
+if (!(latestVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+  throw new GradleException('Missing valid version in version_log_zh_CN.md')
+}
+def releaseStore = properties.getProperty('storeFile')?.trim()
+def passwordFile = properties.getProperty('storePasswordFile')?.trim()
+def signingPassword = passwordFile ? file(passwordFile).getText('UTF-8') : properties.getProperty('storePassword')
 
 android {
   compileSdk libs.versions.compilesdk.get().toInteger()
@@ -30,8 +42,9 @@ android {
     applicationId "io.github.ldkfinal108888max.kpa"
     minSdkVersion libs.versions.minSdk.get().toInteger()
     targetSdkVersion libs.versions.targetsdk.get().toInteger()
-    versionCode 100012
-    versionName "2.8.1-autofill.1"
+    manifestPlaceholders = [msalSignature: properties.getProperty('msalKey', 'BUlau5o+JZwSYlofUA7BSV2gf/E=')]
+    versionCode 100014
+    versionName latestVersion
     multiDexEnabled true
 
     testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -46,10 +59,12 @@ android {
 
   signingConfigs {
     release {
-      storeFile file(properties.getProperty('storeFile'))
-      storePassword properties.getProperty('storePassword')
+      if (releaseStore) {
+        storeFile file(releaseStore)
+      }
+      storePassword signingPassword
       keyAlias properties.getProperty('keyAlias')
-      keyPassword properties.getProperty('keyPassword')
+      keyPassword properties.getProperty('keyPassword', signingPassword)
       v1SigningEnabled true // v1 签名
       v2SigningEnabled true // v2 签名
     }
@@ -62,13 +77,18 @@ android {
       // 下面两个是debug-db的参数
       resValue("string", "PORT_NUMBER", "10086") // 端口
       resValue("string", "DB_PASSWORD_keepassA.db", "stVz7QxFgzA7yMnH") // sqlcipher 加密密码
-      signingConfig signingConfigs.release
-
-      firebaseCrashlytics {
-        mappingFileUploadEnabled false
+      if (releaseStore) {
+        signingConfig signingConfigs.release
       }
-      ndk {
-        abiFilters 'x86', 'x86_64' , 'armeabi-v7a'
+
+      if (useFirebase) {
+        firebaseCrashlytics {
+          mappingFileUploadEnabled false
+        }
+      }
+      // WCDB 1.x 的 x86_64 库仅支持 4 KB，旧模拟器可显式启用。
+      if (providers.gradleProperty("legacyDebugAbis").orNull == "true") {
+        ndk.abiFilters 'x86', 'x86_64', 'armeabi-v7a'
       }
     }
 
@@ -81,11 +101,24 @@ android {
       //      multiDexKeepFile file('multidex-config.txt')
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
       // wcdb 需要增加这个混淆
-      signingConfig signingConfigs.release
-
-      firebaseCrashlytics {
-        mappingFileUploadEnabled true
+      if (releaseStore) {
+        signingConfig signingConfigs.release
       }
+
+      if (useFirebase) {
+        firebaseCrashlytics {
+          mappingFileUploadEnabled true
+        }
+      }
+    }
+  }
+
+  packaging {
+    jniLibs {
+      // 使用本地重编译的库。旧 WCDB 和 Xlog 的 RELRO 会覆盖 16 KB 页中的可写数据。
+      pickFirsts += ['**/libargon2.so', '**/libfinal-key.so',
+                     'lib/arm64-v8a/libwcdb.so', 'lib/arm64-v8a/libmarsxlog.so']
+      useLegacyPackaging = false
     }
   }
 
@@ -118,7 +151,7 @@ android {
     }
   }
 
-  ndkVersion '21.4.7075529'
+  ndkVersion rootProject.nativeNdkVersion
 }
 
 kapt {
@@ -137,36 +170,6 @@ configurations {
   playImplementation {}
 }
 
-boolean isReleaseBuildType() {
-  for (String s : gradle.startParameter.taskNames) {
-    println("builtType: " + s)
-    if (s.contains("Release") | s.contains("release") | s.contains("reBuildChannel")) {
-      return true
-    }
-  }
-  return false
-}
-
-// 替换AndroidManifest 参数
-// https://developer.android.com/studio/known-issues#variant_api
-android.applicationVariants.all { variant ->
-  variant.outputs.all { output ->
-    output.processManifest.doLast {
-      // Stores the path to the maifest.
-      String manifestPath = "${multiApkManifestOutputDirectory.asFile.get()}/AndroidManifest.xml"
-      println("版本类型：" + isReleaseBuildType())
-      def keyHash = properties.getProperty('msalKey')
-
-      // 替换one drive 配置
-      def updatedContent = file(manifestPath).getText('UTF-8')
-          .replace("msal_package_name", variant.applicationId) // 包名
-          .replaceAll("msal_signature_hash", keyHash)
-      // 当前签名hash
-      file(manifestPath).write(updatedContent, 'UTF-8')
-    }
-  }
-}
-
 dependencies {
   implementation fileTree(dir: 'libs', include: ['*.jar'])
   // 测试模块
@@ -178,11 +181,11 @@ dependencies {
   //  debugImplementation 'com.amitshekhar.android:debug-db-encrypt:1.0.6'
 
   // keepassA组件
-  implementation 'me.laoyuyu.keepassa:KeepassIcon:0.4.3'
-  implementation 'me.laoyuyu.keepassa:KeepassLib:0.4.3'
+  implementation 'me.laoyuyu.keepassa:KeepassIcon:0.4.0'
+  implementation 'me.laoyuyu.keepassa:KeepassLib:0.4.0'
   //  implementation project(path: ':KpaLib')
-  implementation 'me.laoyuyu.keepassa:KPAFrame:0.4.3'
-  implementation 'me.laoyuyu.keepassa:UIWidget:0.4.3'
+  implementation 'me.laoyuyu.keepassa:KPAFrame:0.4.0'
+  implementation 'me.laoyuyu.keepassa:UIWidget:0.4.0'
 
 
   // kotlin

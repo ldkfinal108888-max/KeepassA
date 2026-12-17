@@ -101,7 +101,6 @@
         android:background="@drawable/main_fab_bg"
         android:elevation="2dp"
         app:shapeAppearanceOverlay="@style/CircleStyle"
-        app:layout_behavior="com.lyy.keepassa.widgets.MainFloatActionButtonBehavior"
         tools:srcCompat="@drawable/ic_add_24px"
         />
 

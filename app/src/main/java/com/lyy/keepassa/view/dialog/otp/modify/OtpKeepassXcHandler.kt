@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 internal class OtpKeepassXcHandler : IOtpModifyHandler {
   private var otpBean: KeepassXcBean? = null
   override fun initView(context: ModifyOtpDialog) {
-    val binding = context.binding
+    val binding = context.handlerBinding
     binding.contentLayout.group.isVisible = true
     binding.contentLayout.rbCustom.isVisible = true
     val isSteam = context.pwEntryV4?.otpIsKeepassXcSteam()

@@ -83,7 +83,6 @@ class MainSettingActivity : BaseActivity<ActivityChangeDbBinding>(), View.OnClic
     binding.changeDb.setOnClickListener(this)
     binding.appFeedback.setOnClickListener(this)
     binding.appFavorite.setOnClickListener(this)
-    binding.tvDonate.setOnClickListener(this)
     binding.debug.setOnClickListener(this)
     module.setEcoIcon(this, binding.dbName)
     if (LanguageUtil.getSysCurrentLan() != Locale.CHINA) {
@@ -107,6 +106,7 @@ class MainSettingActivity : BaseActivity<ActivityChangeDbBinding>(), View.OnClic
   }
 
   override fun onBackPressed() {
+      super.onBackPressed()
 //    super.onBackPressed()
     startArrowAnim()
   }
@@ -192,20 +192,17 @@ class MainSettingActivity : BaseActivity<ActivityChangeDbBinding>(), View.OnClic
 
       R.id.app_favorite -> {
         if (AndroidUtils.hasAnyMarket(this)) {
-          val markIntent = Intent(Intent.ACTION_VIEW).apply {
-            data = Uri.parse("market://details?id=com.lyy.keepassa")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          }
-          startActivity(markIntent)
-          return
+//          val markIntent = Intent(Intent.ACTION_VIEW).apply {
+//            data = Uri.parse("market://details?id=com.lyy.keepassa")
+//            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+//          }
+//          startActivity(markIntent)
+          HitUtil.toaskShort("抱歉，您暂时无法评分")
         }
+          return
         HitUtil.toaskShort(getString(R.string.mark_not_exit))
       }
 
-      R.id.tvDonate -> {
-        val donateDialog = DonateDialog()
-        donateDialog.show()
-      }
 
       R.id.tvTranslate -> {
         KpaUtil.openUrlWithBrowser("https://hosted.weblate.org/projects/keepassa/string/")

@@ -40,59 +40,17 @@ if os.getenv("GITHUB_RUN_NUMBER"):
 # Never generate a different signing key or expose signing credentials to Gradle.
 gradle = re.sub(r"(?ms)^  signingConfigs \{.*?^  \}\n", "", gradle)
 gradle = gradle.replace("signingConfig signingConfigs.release", "")
-gradle = re.sub(r"(?m)^  id 'com.google.(?:gms.google-services|firebase.crashlytics)'$", "", gradle)
-gradle = re.sub(r"    firebaseCrashlytics \{[^}]*}", "", gradle)
+gradle = re.sub(r"(?ms)^def useFirebase = .*?^}", "def useFirebase = false", gradle)
+gradle = re.sub(r"(?ms)^      if \(useFirebase\) \{.*?^      }", "", gradle)
 gradle = re.sub(r"(?m)^  implementation .*libs.google.firebase.*$", "", gradle)
 gradle = gradle.replace("minifyEnabled true", "minifyEnabled false").replace("shrinkResources true", "shrinkResources false")
-# Maven Central's last public version of the four vendor libraries.
-gradle = gradle.replace(":0.4.3'", ":0.4.0'")
 app.write_text(gradle)
 for name in ("service/feat/XLogFeature.kt", "view/main/MainModule.kt"):
     path = Path("app/src/main/java/com/lyy/keepassa") / name
     source = re.sub(r"(?m)^import com\.google\.firebase\..*\n", "", path.read_text())
-    path.write_text(source.replace("Firebase.crashlytics.log(message)", ""))
+    path.write_text(re.sub(r"(?ms)^            if \(com\.google\.firebase\.FirebaseApp.*?^            }", "", source))
 strings = Path("app/src/main/res/values/strings.xml")
 strings.write_text(strings.read_text().replace(">KeepassA</string>", ">KeepassA Fork</string>"))
-native = Path("thrid/EasyProtector/build.gradle")
-native.write_text(native.read_text().replace("android {", "android {\n    ndkVersion '21.4.7075529'", 1))
-
-# The public 0.4.0 AARs use legacy resource namespaces and progress widget paths.
-main = Path("app/src/main")
-for ext in ("*.kt", "*.java", "*.xml"):
-    for path in main.rglob(ext):
-        original = path.read_text()
-        source = (original.replace("com.lyy.icon.R", "com.example.keepassicon.R")
-                  .replace("com.lyy.widget.R", "com.example.uiwidget.R"))
-        if source != original:
-            path.write_text(source)
-
-# 0.4.0 exposes protected binding. Provide an internal getter on the three owners.
-view = main / "java/com/lyy/keepassa/view"
-for directory, owner, handlers in [
-    ("create/entry", "CreateEntryActivity", "*Handler.kt"),
-    ("detail", "EntryDetailActivityNew", "EntryDetailModule.kt"),
-    ("dialog/otp/modify", "ModifyOtpDialog", "*Handler.kt"),
-]:
-    path = view / directory / (owner + ".kt")
-    source = re.sub(r"(class " + owner + r" : Base(?:Activity|Dialog)<\w+>\(\) \{)",
-                    r"\1\n  internal val handlerBinding get() = binding", path.read_text())
-    path.write_text(source)
-    for handler in (view / directory).glob(handlers):
-        source = re.sub(r"\b(context|ac)\.binding\b", r"\1.handlerBinding", handler.read_text())
-        handler.write_text(source)
-
-# Data Binding treats the uppercase package ProgressBar as a class. Keep a lowercase bridge.
-bridge = main / "java/com/lyy/keepassa/widget/pb/RoundProgressBarWidthNumber.kt"
-bridge.parent.mkdir(parents=True, exist_ok=True)
-bridge.write_text("""package com.lyy.keepassa.widget.pb
-
-import android.content.Context
-import android.util.AttributeSet
-
-class RoundProgressBarWidthNumber(context: Context, attrs: AttributeSet?) :
-    com.lyy.keepassa.widget.ProgressBar.RoundProgressBarWidthNumber(context, attrs)
-""")
-
 # Resolve plugins directly. Avoid trying every third-party repository for metadata.
 root = Path("build.gradle")
 source = root.read_text().replace("classpath libs.google.firebase.gradle", "")
@@ -132,5 +90,3 @@ dependencies = dependencies.replace("Duo-SDK-Feed/maven/v1'",
 repositories = plugins + "dependencyResolutionManagement {" + dependencies
 settings.write_text(repositories.replace("    mavenCentral()",
     "    maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n    mavenCentral()"))
-catalog = Path("libs.versions.toml")
-catalog.write_text(catalog.read_text().replace('microsoft-msal = "2.+"', 'microsoft-msal = "2.2.3"'))

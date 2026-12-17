@@ -61,7 +61,7 @@ class EntryDetailModule : BaseModule() {
   }
 
   fun finishRevealAnim(ac: EntryDetailActivityNew) {
-    val binding = ac.binding
+    val binding = ac.handlerBinding
     binding.root.post {
       val vAnim = AnimatorSet()
       val revealAnimal = ViewAnimationUtils.createCircularReveal(

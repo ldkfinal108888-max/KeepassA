@@ -39,13 +39,16 @@
         android:layout_above="@+id/vLine1"
         android:layout_below="@+id/vLine"
         app:layout_constraintBottom_toTopOf="@+id/vLine1"
-        app:layout_constraintTop_toBottomOf="@+id/tvTitle">
+        app:layout_constraintTop_toBottomOf="@id/vLine">
 
       <TextView
           android:id="@+id/tvContent"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:clickable="false"
+          android:textColor="@color/text_black_color"
+          android:textColorLink="@color/text_blue_color"
+          android:textSize="15sp"
+          android:lineSpacingExtra="4dp"
           android:padding="16dp" />
 
     </ScrollView>

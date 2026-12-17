@@ -278,6 +278,7 @@ If you are creating a new KeePass database, the above operations are not be need
     <string name="db_unlock">Unlock database</string>
     <string name="hint_quick_use_fingerprint">Only use fingerprint to unlock on the quick-unlock page</string>
     <string name="version_log">Upgrade log</string>
+    <string name="version_log_image">View screenshot</string>
     <string name="hint_finger_print_verfiy">Re-verify your fingerprints to use the new settings</string>
     <string name="closed">Closed</string>
     <string name="upload">Upload</string>

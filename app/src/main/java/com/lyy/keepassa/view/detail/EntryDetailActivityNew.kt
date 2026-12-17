@@ -69,6 +69,7 @@ import kotlin.math.abs
  **/
 @Route(path = "/entry/detail")
 class EntryDetailActivityNew : BaseActivity<ActivityEntryDetailNewBinding>() {
+  internal val handlerBinding get() = binding
   companion object {
     const val KEY_ENTRY_ID = "KEY_ENTRY_ID"
   }

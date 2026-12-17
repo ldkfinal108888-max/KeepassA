@@ -43,7 +43,7 @@ interface ICreateHandler {
   fun saveDb(pwEntryV4: PwEntryV4)
 
   fun checkAttr(context: CreateEntryActivity, pwEntryV4: PwEntryV4) {
-    val binding = context.binding
+    val binding = context.handlerBinding
     val title = binding.title.text.toString()
     val db = BaseApp.KDB.pm
     pwEntryV4.setTitle(title.ifEmpty { "unknown" }, db)

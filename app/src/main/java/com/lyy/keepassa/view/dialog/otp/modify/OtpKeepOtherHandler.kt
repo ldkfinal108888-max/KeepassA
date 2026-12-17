@@ -7,7 +7,7 @@ package com.lyy.keepassa.view.dialog.otp.modify
  **/
 class OtpKeepOtherHandler:IOtpModifyHandler {
   override fun initView(context: ModifyOtpDialog) {
-    val binding = context.binding
+    val binding = context.handlerBinding
     // binding.contentLayout.strKey.text = context.pwEntryV4.
   }
 }

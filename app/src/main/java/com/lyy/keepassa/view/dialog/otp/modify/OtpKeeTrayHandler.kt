@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 internal class OtpKeeTrayHandler : IOtpModifyHandler {
   private var bean: TrayTotpBean? = null
   override fun initView(context: ModifyOtpDialog) {
-    val binding = context.binding
+    val binding = context.handlerBinding
     binding.contentLayout.group.isVisible = false
     binding.contentLayout.rbDefault.isChecked = true
     binding.contentLayout.rbCustom.isVisible = false

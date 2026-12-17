@@ -10,18 +10,13 @@
 package com.lyy.keepassa.widgets
 
 import android.animation.ObjectAnimator
-import android.content.Context
-import android.util.AttributeSet
 import android.view.View
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams
 import androidx.core.view.ViewCompat
 import com.lyy.keepassa.util.InterpolatorConstance
 
-public class MainFloatActionButtonBehavior(
-  context: Context,
-  attributeSet: AttributeSet
-) : CoordinatorLayout.Behavior<MainFloatActionButton>(context, attributeSet) {
+class MainFloatActionButtonBehavior : CoordinatorLayout.Behavior<MainFloatActionButton>() {
 
   private var outAnim: ObjectAnimator? = null
   private var inAnim: ObjectAnimator? = null

@@ -38,7 +38,7 @@ internal class ModifyEntryHandler(val context: CreateEntryActivity) : ICreateHan
     context.module.pwEntry = BaseApp.KDB!!.pm.entries[entryId] as PwEntryV4
     context.module.initCache()
     val entry = context.module.pwEntry
-    val binding = context.binding
+    val binding = context.handlerBinding
 
     context.lifecycleScope.launch(Dispatchers.IO) {
       val name = entry.getRealUserName()
@@ -84,7 +84,7 @@ internal class ModifyEntryHandler(val context: CreateEntryActivity) : ICreateHan
 
   private fun handleIcon(ac: CreateEntryActivity, pwEntry: PwEntryV4) {
     ac.module.icon = pwEntry.icon
-    ac.binding.ivIcon.loadImg(IconUtil.getEntryIconDrawable(ac, pwEntry, zoomIcon = true))
+    ac.handlerBinding.ivIcon.loadImg(IconUtil.getEntryIconDrawable(ac, pwEntry, zoomIcon = true))
   }
 
   override fun getTitle(): String {

@@ -17,6 +17,14 @@ plugins {
 }
 
 
+def localProperties = new Properties()
+def localFile = file('local.properties')
+if (localFile.isFile()) {
+  localFile.withInputStream { localProperties.load(it) }
+}
+ext.localConfig = localProperties
+ext.nativeNdkVersion = localProperties.getProperty('ndkVersion', libs.versions.ndk.get())
+
 task clean(type: Delete) {
   delete rootProject.buildDir
 }

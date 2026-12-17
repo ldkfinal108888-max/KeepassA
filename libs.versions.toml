@@ -4,7 +4,7 @@ checkstyle = "8.37"
 minSdk = "23"
 compilesdk = "35"
 targetsdk = "35"
-ndk = "21.3.6528147"
+ndk = "28.2.13676358"
 buildtools = "34.0.0"
 
 jetpack-appcompat = "1.7.1"
@@ -82,7 +82,7 @@ ali-arouter-compiler = "1.5.2"
 ali-arouter-register = "1.0.2"
 ali-third-arouter = "1.0.1"
 
-microsoft-msal = "2.+"
+microsoft-msal = "2.2.3"
 agp = "8.6.1"
 kotlinVersion = "2.1.0"
 

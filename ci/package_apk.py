@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from urllib.parse import unquote
 import zipfile
+from check_alignment import check_alignment
 
 tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/34.0.0"
 apk, = Path("app/build/outputs/apk/dev/release").glob("*-unsigned.apk")
@@ -35,5 +36,6 @@ with zipfile.ZipFile(apk) as archive:
     if not matches:
         raise SystemExit("No MSAL configuration in APK")
 
+check_alignment(apk)
 subprocess.run([tools / "zipalign", "-c", "4", apk], check=True)
 shutil.copyfile(apk, out / "unsigned.apk")

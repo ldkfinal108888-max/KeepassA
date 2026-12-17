@@ -26,7 +26,7 @@ internal class CreateEntryHandler(val context: CreateEntryActivity) : ICreateHan
   override fun bindData() {
     val groupId =
       context.intent.getSerializableExtra(CreateEntryActivity.PARENT_GROUP_ID) as? PwGroupId
-    val binding = context.binding
+    val binding = context.handlerBinding
     val group =
       (if (groupId != null) BaseApp.KDB.pm.groups[groupId] else BaseApp.KDB.pm.rootGroup) as PwGroupV4
     val entry = PwEntryV4(group, true, true)

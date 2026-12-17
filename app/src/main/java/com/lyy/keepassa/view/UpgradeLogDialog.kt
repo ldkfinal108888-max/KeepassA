@@ -11,9 +11,15 @@ package com.lyy.keepassa.view
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.provider.Settings
-import android.text.TextUtils
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.StyleSpan
+import android.view.View
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.edit
 import com.arialyy.frame.router.Routerfit
@@ -27,19 +33,17 @@ import com.lyy.keepassa.router.ActivityRouter
 import com.lyy.keepassa.router.DialogRouter
 import com.lyy.keepassa.util.FingerprintUtil
 import com.lyy.keepassa.util.KpaUtil
-import com.lyy.keepassa.util.LanguageUtil
 import com.lyy.keepassa.view.dialog.DonateDialog
 import com.lyy.keepassa.view.fingerprint.FingerprintActivity
 import com.lyy.keepassa.widget.DrawableTextView
 import com.lyy.keepassa.widget.toPx
-import com.zzhoujay.richtext.RichText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.InputStream
+import java.io.IOException
 
 /**
  * 版本升级对话框
@@ -53,43 +57,28 @@ class UpgradeLogDialog : BaseDialog<DialogUpgradeBinding>() {
 
   override fun initData() {
     super.initData()
+    val assets = requireContext().assets
+    val language = if (KpaUtil.isChina()) "zh_CN" else "en"
+    val imageLabel = getString(R.string.version_log_image)
     scope.launch {
-      var context = ""
-      // val fileName = "version_log/version_log_${getVersionSuffix()}.md"
-      val fileName = "version_log/version_log_${if (KpaUtil.isChina()) "zh_CN" else "en"}.md"
-      withContext(Dispatchers.IO) {
-
-//        val ins  = requireContext().assets.open(fileName)
-//        context = String(ins.readBytes())
-//        ins.close()
-
-        var ins: InputStream? = null
-        try {
-          ins = requireContext().assets.open(fileName)
-        } catch (e: Exception) {
-          ins = requireContext().assets.open("version_log/version_log_en.md")
+      val log = withContext(Dispatchers.IO) {
+        val stream = try {
+          assets.open("version_log/version_log_$language.md")
+        } catch (e: IOException) {
           Timber.e(e)
+          assets.open("version_log/version_log_en.md")
         }
-        ins?.let {
-          context = String(it.readBytes())
-          it.close()
-        }
+        UpgradeLog(stream.bufferedReader().use { it.readText() }, imageLabel)
       }
-      RichText.fromMarkdown(context)
-        .urlClick { url ->
-          if (handlerUrlClick(url)) {
-            dismiss()
-          }
-          return@urlClick true
-        }
-        .into(binding.tvContent)
+      binding.tvContent.movementMethod = LinkMovementMethod.getInstance()
+      binding.tvContent.text = renderLog(log)
     }
     binding.btEnter.setOnClickListener {
       dismiss()
     }
     binding.btDonate.setDrawable(
       DrawableTextView.LEFT,
-      ResUtil.getSvgIcon(R.drawable.ic_favorite_24px, com.lyy.widget.R.color.text_blue_color),
+      ResUtil.getSvgIcon(R.drawable.ic_favorite_24px, com.example.uiwidget.R.color.text_blue_color),
       16.toPx(),
       16.toPx()
     )
@@ -111,25 +100,22 @@ class UpgradeLogDialog : BaseDialog<DialogUpgradeBinding>() {
       }
   }
 
-  /**
-   * 根据语言获取版本日志后缀名
-   */
-  private fun getVersionSuffix(): String {
-    var defLocal = LanguageUtil.getDefLanguage(requireContext())
-    if (defLocal == null) {
-      defLocal = LanguageUtil.getSysCurrentLan()
+  private fun renderLog(log: UpgradeLog): SpannableString {
+    val text = SpannableString(log.text)
+    for (range in log.headings) {
+      text.setSpan(StyleSpan(Typeface.BOLD), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
-    return if (TextUtils.isEmpty(defLocal.country)) {
-      defLocal.language
-    } else {
-      "${defLocal.language}_${defLocal.country}"
+    for ((range, url) in log.links) {
+      val link = object : ClickableSpan() {
+        override fun onClick(widget: View) {
+          if (handlerUrlClick(url)) dismiss()
+        }
+      }
+      text.setSpan(link, range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
+    return text
   }
 
-  /**
-   * 除了url点击
-   * @return true 已处理
-   */
   private fun handlerUrlClick(url: String): Boolean {
     val uri = Uri.parse(url)
     if (uri.scheme == "route") {

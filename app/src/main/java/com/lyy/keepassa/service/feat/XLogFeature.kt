@@ -74,7 +74,9 @@ object XLogFeature : IFeature {
           }
           android.util.Log.ERROR -> {
             Log.e(tag, message)
-            Firebase.crashlytics.log(message)
+            if (com.google.firebase.FirebaseApp.getApps(Utils.getApp()).isNotEmpty()) {
+              Firebase.crashlytics.log(message)
+            }
           }
           android.util.Log.ASSERT -> {
             Log.f(tag, message)

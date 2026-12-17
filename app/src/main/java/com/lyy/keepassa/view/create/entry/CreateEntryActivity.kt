@@ -81,6 +81,7 @@ import kotlin.math.abs
  **/
 @Route(path = "/entry/create")
 class CreateEntryActivity : BaseActivity<ActivityEntryEditNewBinding>() {
+  internal val handlerBinding get() = binding
   companion object {
     const val KEY_ENTRY = "KEY_ENTRY"
 

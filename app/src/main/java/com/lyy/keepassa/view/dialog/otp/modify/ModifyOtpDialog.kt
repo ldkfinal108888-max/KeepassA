@@ -34,6 +34,7 @@ import java.util.UUID
  **/
 @Route(path = "/dialog/otpModify")
 class ModifyOtpDialog : BaseDialog<DialogOtpModifyBinding>() {
+  internal val handlerBinding get() = binding
   private var arithmetic = HashAlgorithm.SHA1
   private var time = 30
   private var len = 6

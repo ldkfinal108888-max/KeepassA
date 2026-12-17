@@ -305,6 +305,7 @@
     <string name="db_unlock">解锁数据库</string>
     <string name="hint_quick_use_fingerprint">仅在快速解锁页面使用指纹解锁</string>
     <string name="version_log">升级日志</string>
+    <string name="version_log_image">查看截图</string>
     <string name="hint_finger_print_verfiy">需要重新验证指纹，才能使用新设置</string>
     <string name="closed">已关闭</string>
     <string name="open1">开启</string>

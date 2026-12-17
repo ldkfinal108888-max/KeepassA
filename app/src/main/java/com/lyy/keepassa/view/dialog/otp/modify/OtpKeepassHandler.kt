@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 internal class OtpKeepassHandler : IOtpModifyHandler {
   private var otpBean: KeepassBean? = null
   override fun initView(context: ModifyOtpDialog) {
-    val binding = context.binding
+    val binding = context.handlerBinding
     binding.contentLayout.group.isVisible = true
     binding.contentLayout.rbSteam.isVisible = false
     binding.contentLayout.rbCustom.isChecked = true
